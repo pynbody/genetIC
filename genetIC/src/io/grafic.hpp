@@ -159,14 +159,13 @@ namespace io {
           baryonFieldOnLevelPtr = outputFields[1]->getFieldForLevel(level).shared_from_this();
         }
 
+        // Fill each slice in memory and write it with a single write call per file; creating a memory map per
+        // slice was slow on network file systems
+        std::vector<std::vector<float>> varSlices(9, std::vector<float>(targetGrid.size2));
+        std::vector<size_t> idSlice(targetGrid.size2);
+
         for (size_t i_z = 0; i_z < targetGrid.size; ++i_z) {
           pb.tick();
-
-          std::vector<tools::MemMapRegion<float>> varMaps;
-          for (int m = 0; m < 9; ++m)
-            varMaps.push_back(files[m].getMemMapFortran<float>(targetGrid.size2));
-
-          tools::MemMapRegion<size_t> idMap = files[9].getMemMapFortran<size_t>(targetGrid.size2);
 
 #pragma omp parallel for
           for (size_t i_y = 0; i_y < targetGrid.size; ++i_y) {
@@ -187,19 +186,23 @@ namespace io {
               size_t file_index = i_y * targetGrid.size + i_x;
 
 
-              varMaps[0][file_index] = velScaled.x;
-              varMaps[1][file_index] = velScaled.y;
-              varMaps[2][file_index] = velScaled.z;
-              varMaps[3][file_index] = posScaled.x;
-              varMaps[4][file_index] = posScaled.y;
-              varMaps[5][file_index] = posScaled.z;
-              varMaps[6][file_index] = deltab;
-              varMaps[7][file_index] = mask;
-              varMaps[8][file_index] = pvar;
-              idMap[file_index] = global_index;
+              varSlices[0][file_index] = velScaled.x;
+              varSlices[1][file_index] = velScaled.y;
+              varSlices[2][file_index] = velScaled.z;
+              varSlices[3][file_index] = posScaled.x;
+              varSlices[4][file_index] = posScaled.y;
+              varSlices[5][file_index] = posScaled.z;
+              varSlices[6][file_index] = deltab;
+              varSlices[7][file_index] = mask;
+              varSlices[8][file_index] = pvar;
+              idSlice[file_index] = global_index;
 
             }
           }
+
+          for (int m = 0; m < 9; ++m)
+            files[m].writeFortran(varSlices[m].data(), targetGrid.size2);
+          files[9].writeFortran(idSlice.data(), targetGrid.size2);
         }
         iordOffset += targetGrid.size3;
       }

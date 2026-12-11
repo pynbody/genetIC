@@ -157,6 +157,17 @@ namespace tools {
         close(fd);
     }
 
+    //! Returns the Fortran record marker for a field of the given size in bytes, warning if it does not fit
+    static int getFortranFieldSize(size_t fieldSize) {
+      if(fieldSize>std::numeric_limits<int>::max()) {
+        logging::entry(logging::warning) << "One of the output Fortran fields is too large for the file format." << std::endl;
+        logging::entry(logging::warning) << "Writing will proceed, but the resulting file may appear corrupt" << std::endl;
+        logging::entry(logging::warning) << "Try using gadget_num_files <n> to split your output into multiple files or try using a larger number of files <n>." << std::endl;
+        return std::numeric_limits<int>::max(); // unclear what else to do
+      }
+      return int(fieldSize);
+    }
+
     //! Write a single item to the file at the current write location
     template<typename DataType>
     void write(const DataType & data) {
@@ -170,6 +181,18 @@ namespace tools {
       constexpr int fortranFieldSize = sizeof(DataType);
       write(fortranFieldSize);
       write(data);
+      write(fortranFieldSize);
+    }
+
+    //! Write an array of n_elements items to the file, using Fortran-style size blocks
+    template<typename DataType>
+    void writeFortran(const DataType *data, size_t n_elements) {
+      size_t fieldSize = n_elements*sizeof(DataType);
+      int fortranFieldSize = getFortranFieldSize(fieldSize);
+      write(fortranFieldSize);
+      if(::write(fd, data, fieldSize)!=ssize_t(fieldSize))
+        throw std::runtime_error("Failed to write to file (reason: "+std::string(::strerror(errno))+")");
+      offset+=fieldSize;
       write(fortranFieldSize);
     }
 
@@ -192,16 +215,7 @@ namespace tools {
     //! Get a memory-mapped view of the file for writing, and surround it with Fortran-style size blocks
     template<typename DataType>
     auto getMemMapFortran(size_t n_elements) {
-      size_t fieldSize = n_elements*sizeof(DataType);
-      int fortranFieldSize;
-
-      if(fieldSize>std::numeric_limits<int>::max()) {
-        fortranFieldSize = std::numeric_limits<int>::max(); // unclear what else to do
-        logging::entry(logging::warning) << "One of the output Fortran fields is too large for the file format." << std::endl;
-        logging::entry(logging::warning) << "Writing will proceed, but the resulting file may appear corrupt" << std::endl;
-        logging::entry(logging::warning) << "Try using gadget_num_files <n> to split your output into multiple files or try using a larger number of files <n>." << std::endl;
-      } else
-        fortranFieldSize = int(fieldSize);
+      int fortranFieldSize = getFortranFieldSize(n_elements*sizeof(DataType));
 
       write(fortranFieldSize);
       auto region = getMemMap<DataType>(n_elements);

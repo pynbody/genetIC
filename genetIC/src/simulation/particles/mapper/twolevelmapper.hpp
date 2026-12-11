@@ -809,6 +809,58 @@ namespace particle {
 
       }
 
+      /*! \brief Moves the iterator forward by the specified number of steps, giving the same result as calling
+       * incrementIterator that many times.
+       *
+       * Used by MapperIterator::parallelIterate to send each thread to the start of its block, so it needs to be
+       * faster than the default (which steps one particle at a time).
+       */
+      virtual void incrementIteratorBy(iterator *pIterator, size_t increment) const override {
+        if (increment == 0)
+          return;
+
+        auto &extraData = pIterator->extraData;
+        auto &pLevel1iterator = pIterator->subIterators[0];
+        auto &pLevel2iterator = pIterator->subIterators[1];
+        size_t &i = pIterator->i;
+        size_t &next_zoom = extraData[0];
+        size_t &next_zoom_index = extraData[1];
+
+        const size_t target_i = i + increment;
+
+        if (target_i >= firstLevel2Particle) {
+          // Target is a level 2 particle; these are stored in zoomParticleArrayHiresUnsorted
+          i = target_i;
+          next_zoom = target_i - firstLevel2Particle;
+          if (pLevel2iterator != nullptr)
+            adjustLevel2IteratorForSpecifiedZoomParticle(next_zoom, *pLevel2iterator);
+          return;
+        }
+
+        // Target is a level 1 particle. Level 1 particles listed in level1ParticlesToReplace (sorted) are skipped, so
+        // the k-th skipped particle sits at output index level1ParticlesToReplace[k] - k. Count how many skipped
+        // particles come at or before the target (binary search); the level 1 index is the target plus that count.
+        size_t nSkipped = 0, upper = level1ParticlesToReplace.size();
+        while (nSkipped < upper) {
+          size_t mid = (nSkipped + upper) / 2;
+          if (level1ParticlesToReplace[mid] - mid <= target_i)
+            nSkipped = mid + 1;
+          else
+            upper = mid;
+        }
+
+        size_t target_level1 = target_i + nSkipped;
+        assert(target_level1 >= pLevel1iterator->i);
+        (*pLevel1iterator) += target_level1 - pLevel1iterator->i;
+
+        i = target_i;
+        next_zoom = nSkipped;
+        if (next_zoom < level1ParticlesToReplace.size())
+          next_zoom_index = level1ParticlesToReplace[next_zoom];
+        else
+          next_zoom_index = size() + 1; // as in moveLevel1SubIteratorPastZoomedParticles
+      }
+
 
 
       // Low-level iterator synchronization methods:
