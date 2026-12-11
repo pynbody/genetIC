@@ -198,7 +198,12 @@ namespace particle {
         return i;
       }
 
-      //! Iterates in parallel, applying the callback function
+      /*! \brief Iterates in parallel, applying the callback function
+       *
+       * Each thread handles one contiguous block of particles. It jumps to the start of its block once and then
+       * steps forward one particle at a time. (Giving each thread every num_threads-th particle instead means
+       * every thread steps through the whole list, and threads write to neighbouring elements of the output.)
+       */
       size_t parallelIterate(std::function<void(size_t, const MapperIterator &)> callback, size_t nMax) {
         if (pMapper == nullptr) return 0;
 
@@ -223,13 +228,16 @@ namespace particle {
           else
             pThreadLocalIterator = new MapperIterator(*this);
 
-#pragma omp barrier
-          if ((unsigned) thread_num < n) {
-            (*pThreadLocalIterator) += thread_num;
+          size_t block_start = n * thread_num / num_threads;
+          size_t block_end = n * (thread_num + 1) / num_threads;
 
-            for (size_t local_i = thread_num; local_i < n; local_i += num_threads) {
+#pragma omp barrier
+          if (block_start < block_end) {
+            (*pThreadLocalIterator) += block_start;
+
+            for (size_t local_i = block_start; local_i < block_end; ++local_i) {
               callback(local_i, *pThreadLocalIterator);
-              if (local_i + num_threads < n) (*pThreadLocalIterator) += num_threads;
+              if (local_i + 1 < block_end) ++(*pThreadLocalIterator);
             }
           }
 

@@ -58,6 +58,20 @@ namespace particle {
 
       }
 
+      //! Moves the iterator forward by the specified number of steps, giving the same result as incrementIterator
+      virtual void incrementIteratorBy(iterator *pIterator, size_t increment) const override {
+        size_t stepsInFirst = 0;
+        if (pIterator->i < nFirst)
+          stepsInFirst = std::min(increment, nFirst - pIterator->i);
+
+        // incrementIterator moves the first sub-iterator for steps that start before nFirst, the second otherwise
+        if (stepsInFirst > 0)
+          (*(pIterator->subIterators[0])) += stepsInFirst;
+        if (increment > stepsInFirst)
+          (*(pIterator->subIterators[1])) += increment - stepsInFirst;
+        pIterator->i += increment;
+      }
+
 
       virtual std::pair<ConstGridPtrType, size_t>
       dereferenceIterator(const iterator *pIterator) const override {
