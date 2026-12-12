@@ -41,14 +41,16 @@ namespace cosmology {
       return cosmo.TCMB / cosmo.scalefactor;
   }
 
-  //! Estimate the specific internal energy of gas in the initial conditions, in km^2 s^-2 a [gadget units]
+  //! Specific internal energy of the gas in the initial conditions, physical, in km^2 s^-2.
+  //! Gadget and SWIFT read InternalEnergy from ICs as the physical value (SWIFT converts it to comoving itself,
+  //! u_comoving = a^(3(gamma-1)) u_IC), so no scale-factor factor is applied here.
   template<typename FloatType>
   FloatType getInternalEnergy(const CosmologicalParameters<FloatType> &cosmo) {
     FloatType H_mass_fraction = 0.76; // Hydrogen mass fraction
     FloatType mean_molecular_weight = 4.0 / (1.0 + 3.0 * H_mass_fraction);
     FloatType boltzmann_constant = 1.380649e-29; // Boltzmann constant in km^2 kg s^-2 K^-1
     FloatType proton_mass = 1.6726219e-27; // Proton mass in kg
-    return 1.5 * getTemperature(cosmo) * boltzmann_constant / ( proton_mass * mean_molecular_weight) / cosmo.scalefactor;
+    return 1.5 * getTemperature(cosmo) * boltzmann_constant / ( proton_mass * mean_molecular_weight);
   }
 
   //! Computes an estimate of the linear growth factor.
